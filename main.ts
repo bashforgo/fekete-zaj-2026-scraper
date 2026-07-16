@@ -79,8 +79,17 @@ const actsPromises = DAYS.map(async (day) => {
   const timetable: Timetable = await response.json();
   return timetable.stages.flatMap((stage) => {
     return stage.performances.flatMap((performance): Act[] => {
-      if (performance.start === NIL_DATETIME) return [];
-      if (performance.end === NIL_DATETIME) return [];
+      if (performance.start === NIL_DATETIME) return skip();
+      if (performance.end === NIL_DATETIME) return skip();
+
+      const start = Temporal.PlainDateTime.from(performance.start);
+      const end = Temporal.PlainDateTime.from(performance.end);
+      const duration = start.until(end).total({ unit: "minutes" });
+      const _4_HOURS = Temporal.Duration.from({ hours: 4 }).total({
+        unit: "minutes",
+      });
+      if (duration > _4_HOURS) clampTo4Hours();
+
       return [{
         stage: stage.title,
         start: performance.start,
@@ -92,6 +101,25 @@ const actsPromises = DAYS.map(async (day) => {
           sortSocialLinksByRelevance(performance.artistJson.SocialLinks)[0]
             ?.Url,
       }];
+
+      function skip() {
+        console.error(
+          `skipping performance ${performance.artist} because start or end time is ${NIL_DATETIME}`,
+        );
+
+        return [];
+      }
+
+      function clampTo4Hours() {
+        console.error(
+          `clamping performance ${performance.artist} from ${duration} minutes to 4 hours`,
+        );
+
+        const clampedEnd = start.add({ hours: 4 });
+        const date = start.toPlainDate();
+        const time = clampedEnd.toPlainTime();
+        performance.end = `${date.toJSON()} ${time.toJSON()}`;
+      }
     });
   });
 });
